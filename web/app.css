@@ -1,5 +1,5 @@
-@font-face{font-family:Suez;src:url(fonts/suez-hebrew.woff2) format("woff2");font-display:swap;unicode-range:U+0307-0308,U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F}
-@font-face{font-family:Suez;src:url(fonts/suez-latin.woff2) format("woff2");font-display:swap;unicode-range:U+0000-002F,U+003A-00FF,U+2000-200B,U+2011-206F,U+20AC,U+2212}
+@font-face{font-family:Suez;font-weight:400 700;src:url(fonts/suez-hebrew.woff2) format("woff2");font-display:swap;unicode-range:U+0307-0308,U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F}
+@font-face{font-family:Suez;font-weight:400 700;src:url(fonts/suez-latin.woff2) format("woff2");font-display:swap;unicode-range:U+0000-002F,U+003A-00FF,U+2000-200B,U+2011-206F,U+20AC,U+2212}
 @font-face{font-family:Rubik;font-weight:400 700;src:url(fonts/rubik-hebrew.woff2) format("woff2");font-display:swap;unicode-range:U+0307-0308,U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F}
 @font-face{font-family:Rubik;font-weight:400 700;src:url(fonts/rubik-latin.woff2) format("woff2");font-display:swap;unicode-range:U+0000-00FF,U+2000-200B,U+2011-206F,U+20AC,U+2212}
 :root{color-scheme:light dark;--bg:#f3f7f2;--card:#fff;--soft:#e3ece2;--ink:#16352b;--mute:#54695f;--line:#d5e0d5;--accent:#bf420b;--cta:#c9480d;--cta-ink:#fff;--mark:#f7a823;--head:#12332b;--head-ink:#fff;--ok:#1f7a4d;--sh:0 2px 4px #16352b0f,0 10px 26px #16352b17;
@@ -8,7 +8,7 @@
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%;overflow-x:clip}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 var(--text);padding-bottom:calc(104px + env(safe-area-inset-bottom));overflow-wrap:break-word}
 #app{max-width:1120px;margin:auto;padding:calc(20px + env(safe-area-inset-top)) 18px 24px}
-h1,h2,h3{font-family:var(--title);font-weight:400;line-height:1.18;margin:0;text-wrap:balance}h1{font-size:clamp(32px,7.4vw,50px)}h2{font-size:26px;margin:34px 0 12px}h3{font-size:19px}
+.brand,.sub,.cookhead{font-weight:700}h1,h2,h3{font-family:var(--title);font-weight:700;line-height:1.18;margin:0;text-wrap:balance}h1{font-size:clamp(32px,7.4vw,50px)}h2{font-size:26px;margin:34px 0 12px}h3{font-size:19px}
 a{color:var(--accent)}a.icon,.set a,.card a{color:inherit}p{margin:0 0 12px}.mute{color:var(--mute)}.small{font-size:14.5px;line-height:1.45}.loading{padding:40vh 0;text-align:center}
 button,input,select,textarea{font:inherit;color:inherit}button,.btn{cursor:pointer;background:none;border:0;padding:0;-webkit-tap-highlight-color:transparent}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:50px;padding:8px 22px;border-radius:99px;background:var(--soft);color:var(--ink);text-decoration:none;font-weight:600;transition:transform .12s}.btn:active,.plus:active{transform:scale(.95)}
