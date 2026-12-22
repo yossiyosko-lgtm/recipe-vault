@@ -117,7 +117,7 @@ function home() {
   const miss = recipes.filter(r => C.missingParts(r).length).length;
   const chips = [['הכל', 'הכל'], ...(S.fav.length ? [['★', 'מועדפים']] : []), ...cats.map(c => [c, c]), ...(miss ? [['!', `להשלמה (${miss})`]] : [])];
   if (!chips.some(c => c[0] === V.cat)) V.cat = 'הכל';
-  app.innerHTML = `<div class="row between"><h1>המתכונים שלי</h1><a class="btn main" href="#/edit/new">${ico('plus')}מתכון חדש</a></div>
+  app.innerHTML = `<div class="row between"><h1>המתכונים שלי</h1><a class="btn main" href="#/edit/new">${ico('plus')}מתכון חדש</a></div>${updateHTML()}
   <input class="search" type="search" id="q" placeholder="חיפוש לפי שם או מרכיב" aria-label="חיפוש מתכון" value="${esc(V.q)}">
   <div class="chips">${chips.map(([k, t]) => `<button class="chip" data-a="cat" data-k="${esc(k)}" aria-pressed="${V.cat === k}">${esc(t)}</button>`).join('')}</div><div id="list">${listHTML()}</div>`;
 }
@@ -218,13 +218,13 @@ function more() {
   const s = S.settings;
   app.innerHTML = `<h1>עוד</h1><h2>אופליין וסנכרון</h2>
   <p>כל המתכונים שמורים במכשיר. האפליקציה עובדת במלואה בלי אינטרנט.</p>
-  <label class="set"><div><strong>אופליין לגמרי</strong><div class="small mute">האפליקציה לא תיגש לרשת מעצמה. כשזה כבוי, מתכונים חדשים מהאתר יורדים בכל פתיחה.</div></div><input class="sw" type="checkbox" data-a="offline" ${s.autoSync ? '' : 'checked'}></label>
+  <label class="set"><div><strong>אופליין לגמרי</strong><div class="small mute">האפליקציה לא תיגש לרשת מעצמה. כשזה כבוי, בכל פתיחה יורדים מתכונים חדשים מהאתר${native ? ' ונבדק אם יש גרסה חדשה' : ''}.</div></div><input class="sw" type="checkbox" data-a="offline" ${s.autoSync ? '' : 'checked'}></label>
   <div class="set"><div><strong>משיכת מתכונים מהאתר</strong><div class="small mute">${s.lastSync ? `עודכן לאחרונה: ${new Date(s.lastSync).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' })}` : 'חד־פעמי, רק בלחיצה. שינויים שעשית כאן נשמרים.'}</div></div><button class="btn" data-a="sync">משוך עכשיו</button></div>
   <h2>ברירת מחדל</h2><div class="set"><div><strong>כמה סועדים אצלך?</strong><div class="small mute">כל מתכון ייפתח מותאם למספר הזה. ריק = הכמות המקורית.</div></div><div class="step"><input type="number" id="diners" inputmode="numeric" min="1" max="5000" aria-label="סועדים כברירת מחדל" value="${s.diners || ''}"></div></div>
   <h2>גיבוי</h2><p class="mute">מה שמוסיפים ומשנים נשמר רק במכשיר הזה. לפני החלפת טלפון שומרים גיבוי.</p>
   <div class="row"><button class="btn" data-a="backup">שמירת גיבוי</button><button class="btn" data-a="restore">שחזור מגיבוי</button><input type="file" id="restorefile" accept=".json,application/json" hidden></div>
   ${S.deleted.length ? `<div class="set"><div>${S.deleted.length} מתכונים נמחקו מהמכשיר</div><button class="btn" data-a="undelete">החזר אותם</button></div>` : ''}
-  ${native ? '' : `<h2>אפליקציה לאנדרואיד</h2><p>קובץ APK להתקנה ישירה, עם כל המתכונים בפנים.</p><a class="btn main" href="${REPO}/releases/latest/download/recipe-vault.apk">הורדת APK</a>`}
+  ${native ? `<h2>גרסה</h2>${updateHTML()}<div class="set"><div><strong>עדכון האפליקציה</strong><div class="small mute">${installed() ? `מותקנת גרסה 1.0.${installed()}` : ''}</div></div><button class="btn" data-a="update">בדוק עדכון</button></div>` : `<h2>אפליקציה לאנדרואיד</h2><p>קובץ APK להתקנה ישירה, עם כל המתכונים בפנים.</p><a class="btn main" href="${REPO}/releases/latest/download/recipe-vault.apk">הורדת APK</a>`}
   <p class="small mute"><br>${recipes.length} מתכונים במכשיר</p>`;
 }
 const notFound = () => { app.innerHTML = `<div class="empty"><h2>המתכון לא נמצא</h2><a class="btn main" href="#/">לכל המתכונים</a></div>`; };
@@ -241,6 +241,19 @@ async function sync(quiet) {
     if (n || !quiet) toast(n ? `${n} מתכונים נוספו או עודכנו` : 'הכול כבר מעודכן');
     if (!quiet || (n && location.hash.replace('#', '') in { '': 1, '/': 1 })) render(true);
   } catch { if (!quiet) toast('אין חיבור לאתר. המתכונים שבמכשיר זמינים כרגיל'); }
+}
+
+/* ---------- גרסה חדשה (רק ב-APK; האתר מתעדכן לבד) ---------- */
+const installed = () => { try { return native.version(); } catch { return 0; } };
+const updateHTML = () => V.update ? `<p class="note">יש גרסה חדשה: ${esc(V.update)}. המתכונים והשינויים שלך יישמרו.<br><br><a class="btn main" href="${REPO}/releases/latest/download/recipe-vault.apk">הורדת העדכון</a></p>` : '';
+async function checkUpdate(quiet) {
+  try {
+    const x = await fetch(`https://api.github.com/repos/${REPO.split('/').slice(-2).join('/')}/releases/latest`, { signal: AbortSignal.timeout(15000), credentials: 'omit' });
+    if (!x.ok) throw 0;
+    V.update = C.newerVersion((await x.json()).tag_name, installed());
+    if (!quiet) toast(V.update ? 'נמצאה גרסה חדשה' : 'זו הגרסה העדכנית');
+    const p = route()[0]; if (p === 'more' || (p === '' && !V.q)) render(true);
+  } catch { if (!quiet) toast('אי אפשר לבדוק עדכונים בלי חיבור'); }
 }
 
 async function shrink(file) {
@@ -281,7 +294,7 @@ const act = {
     toast(`"${r.title}" נמחק מהמכשיר`, 'בטל', () => { if (old) S.local[e.id] = old; S.deleted = S.deleted.filter(x => x !== e.id); S.cart = c; rebuild(); save(); render(); });
   },
   undelete: () => { S.deleted = []; rebuild(); save(); render(); toast('המתכונים הוחזרו'); },
-  offline: (e, t) => { S.settings.autoSync = !t.checked; save(); if (S.settings.autoSync) sync(); }, sync: () => { toast('מושך מתכונים…'); sync(); },
+  offline: (e, t) => { S.settings.autoSync = !t.checked; save(); if (S.settings.autoSync) { sync(); if (native) checkUpdate(true); } }, update: () => checkUpdate(), sync: () => { toast('מושך מתכונים…'); sync(); },
   backup: () => {
     const text = JSON.stringify({ app: 'recipe-vault', v: 1, state: { ...S, timers: [] }, recipes }), name = `recipe-vault-${new Date().toISOString().slice(0, 10)}.json`;
     if (native) return native.saveFile(name, text);
@@ -339,5 +352,5 @@ window.vaultToast = m => toast(m);
   rebuild(); render(); drawTimers(); setInterval(drawTimers, 1000);
   navigator.storage?.persist?.();
   if (!native && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-  if (S.settings.autoSync) sync(true);
+  if (S.settings.autoSync) { sync(true); if (native) checkUpdate(true); }
 })();

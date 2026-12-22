@@ -294,6 +294,12 @@ export function parseText(text) {
   return r;
 }
 
+// v1.0.<מספר בנייה>; מחזיר את מספר הגרסה רק אם היא חדשה מהמותקנת
+export function newerVersion(tag, installed) {
+  const m = /^v(1\.0\.(\d+))$/.exec(String(tag));
+  return m && installed > 0 && +m[2] > installed ? m[1] : null;
+}
+
 /* ---------- מיזוג מקורות: ארוז באפליקציה < סנכרון < עריכה מקומית ---------- */
 export function mergeRecipes(seed, remote, local, deleted) {
   const m = new Map(seed.map(r => [r.id, r]));

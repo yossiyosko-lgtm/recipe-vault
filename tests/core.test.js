@@ -57,6 +57,7 @@ export function run(data) {
   const im = C.parseText('עוגת שוקולד\n12 מנות\nמצרכים:\n2 כוסות קמח\n3 ביצים\nאופן ההכנה:\nמערבבים הכל.\nאופים 40 דקות.');
   eq('import from text', im, { title: 'עוגת שוקולד', servings: '12 מנות', ingredients: '2 כוסות קמח\n3 ביצים', instructions: 'מערבבים הכל.\nאופים 40 דקות.', notes: '' });
 
+  eq('newer version', [C.newerVersion('v1.0.10', 9), C.newerVersion('v1.0.9', 9), C.newerVersion('v1.0.9', 10), C.newerVersion('junk', 1), C.newerVersion('v1.0.9', 0)], ['1.0.10', null, null, null, null]);
   const mg = C.mergeRecipes([{ id: '1', updated: '1', created: '1', title: 'seed' }, { id: '2', updated: '1', created: '2' }], [{ id: '1', updated: '2', created: '1', title: 'new' }], {}, ['2']);
   eq('merge sources', mg.map(r => r.title), ['new']);
   eq('local edit wins', C.mergeRecipes([{ id: '1' }], [{ id: '1', updated: '9' }], { 1: { id: '1', title: 'mine' } }, [])[0].title, 'mine');
