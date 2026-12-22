@@ -106,15 +106,15 @@ const top = (extra = '', href = '#/') => `<div class="top"><a class="icon btn-ba
 
 /* ---------- מסכים ---------- */
 function cardHTML(r) {
-  const miss = C.missingParts(r).length, on = inCart(r.id);
-  return `<article class="card ${miss ? 'todo' : ''}"><a href="#/r/${encodeURIComponent(r.id)}"><div class="sq">${pic(r)}</div><h3>${name(r)}</h3><div class="meta">${esc([r.category, r.servings].filter(Boolean).join(' · '))}</div></a>
-  ${miss ? '<span class="tag">להשלמה</span>' : `<button class="plus ${on ? 'on' : ''}" data-a="cart" data-id="${esc(r.id)}" aria-pressed="${on}" aria-label="${on ? 'הסר מהקניות' : 'הוסף לקניות'}: ${name(r)}">${ico(on ? 'check' : 'plus')}</button>`}</article>`;
+  const on = inCart(r.id);
+  return `<article class="card"><a href="#/r/${encodeURIComponent(r.id)}"><div class="sq">${pic(r)}</div><h3>${name(r)}</h3><div class="meta">${esc([r.category, r.servings].filter(Boolean).join(' · '))}</div></a>
+  <button class="plus ${on ? 'on' : ''}" data-a="cart" data-id="${esc(r.id)}" aria-pressed="${on}" aria-label="${on ? 'הסר מהקניות' : 'הוסף לקניות'}: ${name(r)}">${ico(on ? 'check' : 'plus')}</button></article>`;
 }
 const inCat = r => V.cat === 'הכל' || (V.cat === '★' ? S.fav.includes(r.id) : (r.category || 'אחר') === V.cat);
 function listHTML() {
-  const l = C.search(recipes.filter(inCat), V.q), ready = l.filter(r => !C.missingParts(r).length), todo = l.filter(r => C.missingParts(r).length);
+  const l = C.search(recipes.filter(inCat), V.q);
   if (!l.length) return `<div class="empty">${art({ id: 'none', title: '' })}<h2>${V.q ? 'לא מצאתי מתכון כזה' : 'אין כאן מתכונים עדיין'}</h2><p>${V.q ? 'אפשר לחפש גם לפי מרכיב, למשל סילאן.' : 'אפשר להוסיף מתכון או לבחור קטגוריה אחרת.'}</p></div>`;
-  return `${ready.length ? `<div class="grid">${ready.map(cardHTML).join('')}</div>` : ''}${todo.length ? `<div class="subhead"><h2>מחכים להשלמה</h2><span class="mute">חסרים מרכיבים או הוראות</span></div><div class="grid">${todo.map(cardHTML).join('')}</div>` : ''}`;
+  return `<div class="grid">${l.map(cardHTML).join('')}</div>`;
 }
 function home() {
   const cats = [...new Set(recipes.map(r => r.category || 'אחר'))].sort((a, b) => (a === 'אחר') - (b === 'אחר') || a.localeCompare(b, 'he'));
@@ -150,7 +150,7 @@ function recipe(id) {
   ${r.variations?.length ? `<br><div class="chips" role="group" aria-label="גרסאות">${[{ id: '', name: 'מתכון ראשי' }, ...r.variations].map(x => `<button class="chip" data-a="variation" data-id="${esc(id)}" data-v="${esc(x.id)}" aria-pressed="${(v?.id || '') === x.id}">${esc(x.name || 'גרסה')}</button>`).join('')}</div>` : ''}
   ${ing.length ? scaler(r, v) : ''}
   <div class="row actions">${st.length ? `<a class="btn main" href="#/cook/${link}">${ico('play')}מתחילים לבשל</a>` : ''}${ing.length ? `<button class="btn" data-a="cart" data-id="${esc(id)}">${ico(inCart(id) ? 'check' : 'basket')}${inCart(id) ? 'ברשימת הקניות' : 'הוסף לקניות'}</button>` : ''}</div>
-  ${miss.length ? `<p class="note">עוד חסר כאן: ${miss.join(' וגם ')}. <a href="#/edit/${link}">להשלמת המתכון</a></p>` : ''}
+  ${miss.length === 2 ? `<br><a class="btn wide" href="#/edit/${link}">${ico('edit')}הוספת מרכיבים והוראות</a>` : ''}
   ${ing.length ? `<h2>מה צריך</h2><ul class="panel">${ing.map((l, i) => {
     const t = C.scaleLine(l, f).replace(/\s\|\s/g, ' – ');
     return /[:：]$/.test(l) || /^(\p{Extended_Pictographic}|מצרכים)/u.test(l) ? `<li class="sub">${esc(C.plainTitle(t.replace(/:$/, '')))}</li>` : `<li><label class="check"><input type="checkbox" data-a="ing" data-id="${esc(id)}" data-i="${i}" ${done[i] ? 'checked' : ''}><span>${qty(t)}</span></label></li>`;
