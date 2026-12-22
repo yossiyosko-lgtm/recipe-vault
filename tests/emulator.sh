@@ -7,6 +7,8 @@ adb shell cmd connectivity airplane-mode enable
 sleep 3
 echo "airplane: $(adb shell settings get global airplane_mode_on)"
 if adb shell ping -c1 -W2 8.8.8.8 >/dev/null 2>&1; then echo 'device still online'; exit 1; fi
+# חלונות 'לא מגיב' של אפליקציות מערכת חוסמים את הבדיקה; תקלות שלנו נבדקות מהלוג בסוף
+adb shell settings put global hide_error_dialogs 1
 adb logcat -c
 adb shell am start -W -n $PKG/.MainActivity
 dump() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1 || true; adb shell cat /sdcard/u.xml 2>/dev/null || true; }
@@ -21,5 +23,5 @@ wait_for 'שלב 1 מתוך'; adb exec-out screencap -p > shots/3-cook.png
 tap 'חצי שעה'
 sleep 4; adb exec-out screencap -p > shots/4-timer.png
 adb shell dumpsys alarm | grep -q "$PKG" && echo 'alarm registered'
-if adb logcat -d | grep -E 'FATAL EXCEPTION'; then exit 1; fi
+if adb logcat -d | grep -E "ANR in $PKG|Process: $PKG"; then echo 'app crashed or hung'; exit 1; fi
 echo 'offline smoke test passed'
