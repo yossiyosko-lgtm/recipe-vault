@@ -49,19 +49,27 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: shots, path: shots }
-  publish:
+  release:
     needs: [test, apk, emulator]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: apk }
+      - env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
+        run: |
+          gh release view "v1.0.$VERSION_CODE" >/dev/null 2>&1 || gh release create "v1.0.$VERSION_CODE" recipe-vault.apk --target "$GITHUB_SHA" --title "כספת המתכונים 1.0.$VERSION_CODE" --notes "להתקנה מורידים את recipe-vault.apk לטלפון ופותחים אותו. כל המתכונים בפנים, אין צורך באינטרנט."
+  site:
+    needs: [test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sed -i "s/__VERSION__/$VERSION_CODE/" web/sw.js
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: web }
+  pages:
+    needs: [site, release]
     runs-on: ubuntu-latest
     environment: { name: github-pages, url: '${{ steps.pages.outputs.page_url }}' }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: apk }
-      - run: gh release create "v1.0.$VERSION_CODE" recipe-vault.apk --title "כספת המתכונים 1.0.$VERSION_CODE" --notes "להתקנה מורידים את recipe-vault.apk לטלפון ופותחים אותו. כל המתכונים בפנים, אין צורך באינטרנט."
-        env: { GH_TOKEN: '${{ github.token }}' }
-      - run: sed -i "s/__VERSION__/$VERSION_CODE/" web/sw.js
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with: { path: web }
       - id: pages
         uses: actions/deploy-pages@v4
