@@ -1,5 +1,5 @@
 <resources>
-    <color name="bg">#FFFFFF</color><color name="green">#12332B</color>
+    <color name="bg">#F3F7F2</color><color name="green">#12332B</color>
     <style name="App" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/bg</item><item name="android:colorAccent">@color/green</item>
         <item name="android:statusBarColor">@color/green</item><item name="android:navigationBarColor">@color/green</item>

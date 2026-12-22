@@ -77,6 +77,13 @@ export function timeParts(line) {
   return out;
 }
 
+// מפריד את הכמות הראשונה בשורה (עם היחידה שלה) כדי להבליט אותה
+export function splitQty(l) {
+  const m = l.match(new RegExp(`${RANGE}(?:\\s*(?:${UNIT_WORDS})(?![א-ת]))?`));
+  return m ? [l.slice(0, m.index), m[0], l.slice(m.index + m[0].length)] : [l, '', ''];
+}
+export const plainTitle = t => clean(t).replace(/^[\p{Extended_Pictographic}\ufe0f\u200d\s]+/u, '') || clean(t);
+
 export const lines = s => clean(s).split('\n').map(clean).filter(Boolean);
 
 export function isHeading(l) {

@@ -79,7 +79,7 @@ public class MainActivity extends Activity {
     private class Client extends WebViewClient {
         private final Map<String, String> mime = new HashMap<>();
         Client() {
-            String[] t = {"html", "text/html", "css", "text/css", "js", "text/javascript", "json", "application/json", "png", "image/png", "webmanifest", "application/manifest+json"};
+            String[] t = {"html", "text/html", "css", "text/css", "js", "text/javascript", "json", "application/json", "png", "image/png", "webmanifest", "application/manifest+json", "woff2", "font/woff2"};
             for (int i = 0; i < t.length; i += 2) mime.put(t[i], t[i + 1]);
         }
 
@@ -88,7 +88,7 @@ public class MainActivity extends Activity {
             if (!HOST.equals(u.getHost())) return null;
             String p = u.getPath() == null ? "" : u.getPath().substring(1), ext = p.substring(p.lastIndexOf('.') + 1);
             try {
-                return new WebResourceResponse(mime.getOrDefault(ext, "application/octet-stream"), "png".equals(ext) ? null : "utf-8", getAssets().open(p.isEmpty() ? "index.html" : p));
+                return new WebResourceResponse(mime.getOrDefault(ext, "application/octet-stream"), "png".equals(ext) || "woff2".equals(ext) ? null : "utf-8", getAssets().open(p.isEmpty() ? "index.html" : p));
             } catch (IOException e) {
                 return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", new HashMap<>(), new ByteArrayInputStream(new byte[0]));
             }

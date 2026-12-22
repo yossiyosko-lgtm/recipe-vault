@@ -1,6 +1,6 @@
 // VERSION מוחלף בזמן הפריסה, כך שכל גרסה מקבלת מטמון חדש
 const CACHE = 'vault-__VERSION__';
-const FILES = ['./', 'index.html', 'app.css', 'js/app.js', 'js/core.js', 'data/recipes.json', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
+const FILES = ['./', 'index.html', 'app.css', 'js/app.js', 'js/core.js', 'js/art.js', 'fonts/suez-hebrew.woff2', 'fonts/suez-latin.woff2', 'fonts/rubik-hebrew.woff2', 'fonts/rubik-latin.woff2', 'data/recipes.json', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(
   caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(

@@ -12,7 +12,7 @@ adb shell settings put global hide_error_dialogs 1
 adb install -r previous.apk
 adb shell am start -W -n $PKG/.MainActivity
 wait_for 'מרק גריסים'; tap 'text="מרק גריסים'
-wait_for 'גריסי פנינה'; tap 'הוסף לקניות'
+wait_for 'כמה סועדים'; tap 'הוסף לקניות'
 wait_for 'ברשימת הקניות'; sleep 2
 adb shell am force-stop $PKG
 adb install -r recipe-vault.apk
@@ -24,7 +24,7 @@ adb logcat -c
 adb shell am start -W -n $PKG/.MainActivity
 wait_for 'מרק גריסים'; adb exec-out screencap -p > shots/1-home.png
 tap 'text="מרק גריסים'
-wait_for 'גריסי פנינה'; wait_for 'ברשימת הקניות'; echo 'data survived the upgrade'; adb exec-out screencap -p > shots/2-recipe.png
+wait_for 'כמה סועדים'; wait_for 'ברשימת הקניות'; echo 'data survived the upgrade'; adb exec-out screencap -p > shots/2-recipe.png
 tap 'מתחילים לבשל'
 wait_for 'שלב 1 מתוך'; adb exec-out screencap -p > shots/3-cook.png
 tap 'חצי שעה'
