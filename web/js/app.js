@@ -13,7 +13,7 @@ const ICON = {
   fridge: '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M6 10h12M9 6v1.5M9 13v3"/>', more: '<path d="M4 7h16M4 12h16M4 17h16"/>', back: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   star: '<path d="M12 4l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z"/>', edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>', share: '<path d="M12 15V4M8 8l4-4 4 4M5 13v6h14v-6"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', check: '<path d="M5 13l4 4L19 7"/>', play: '<path d="M8 5l11 7-11 7z"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', check: '<path d="M5 13l4 4L19 7"/>', min: '<path d="M6 9l6 6 6-6"/>', stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>', play: '<path d="M8 5l11 7-11 7z"/>',
 };
 const ico = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
 
@@ -24,7 +24,7 @@ const db = new Promise((ok, no) => {
   q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error);
 });
 const kv = async (mode, fn) => { const s = (await db).transaction('kv', mode).objectStore('kv'), r = fn(s); return new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); };
-const EMPTY = { local: {}, remote: [], deleted: [], fav: [], cart: [], checked: {}, extra: [], have: [], timers: [], settings: { diners: null, autoSync: false, lastSync: null } };
+const EMPTY = { local: {}, remote: [], deleted: [], fav: [], cart: [], checked: {}, extra: [], have: [], timers: [], cooking: [], settings: { diners: null, autoSync: false, lastSync: null } };
 let S = structuredClone(EMPTY), seed = [], recipes = [];
 let writing = Promise.resolve();
 const save = () => (writing = writing.then(() => kv('readwrite', s => s.put(S, 'state'))).catch(() => toast('השמירה במכשיר נכשלה. כדאי לבדוק שיש מקום פנוי')));
@@ -61,32 +61,56 @@ function beep() {
   } catch { /* אין שמע */ }
   navigator.vibrate?.([400, 200, 400]);
 }
-function startTimer(sec, label) {
+function startTimer(sec, label, rid) {
   try { audio ??= new AudioContext(); audio.resume(); } catch { /* אין שמע */ }
-  const t = { id: Date.now() % 2147483647, end: Date.now() + sec * 1000, label };
-  S.timers.push(t); save(); native?.timer(t.id, String(t.end), label);
+  const t = { id: Date.now() % 2147483647, end: Date.now() + sec * 1000, label, rid };
+  S.timers.push(t); S.timers.sort((a, b) => a.end - b.end); save(); native?.timer(t.id, String(t.end), label);
   drawTimers(); toast(`טיימר הופעל: ${C.fmtTime(sec)}`);
 }
 function stopTimer(id) { S.timers = S.timers.filter(t => t.id !== id); ringing.delete(id); native?.cancelTimer(id); save(); drawTimers(); }
 function drawTimers() {
-  const box = $('#timers'), now = Date.now();
+  const box = $('#timers'), now = Date.now(), [page, open] = route();
   if (box.childElementCount !== S.timers.length || [...box.children].some((e, i) => +e.dataset.id !== S.timers[i].id)) {
     box.replaceChildren(...S.timers.map(t => {
       const d = document.createElement('div'); d.className = 'tm'; d.dataset.id = t.id;
-      d.innerHTML = `<strong></strong><span>${esc(t.label)}</span><button data-a="stoptimer" data-id="${t.id}"></button>`; return d;
+      d.innerHTML = `<strong></strong>${t.rid && get(t.rid) ? `<button class="lbl" data-a="opencook" data-id="${esc(t.rid)}">${esc(t.label)}</button>` : `<span class="lbl">${esc(t.label)}</span>`}<button data-a="stoptimer" data-id="${t.id}"></button>`; return d;
     }));
   }
   S.timers.forEach((t, i) => {
     const e = box.children[i], left = (t.end - now) / 1000, done = left <= 0;
     e.classList.toggle('done', done);
+    // טיימר שכבר רואים על המנה בצד (או בלשונית שלה) לא צריך גם פס משלו
+    e.hidden = !done && !!cooking(t.rid) && S.timers.find(x => x.rid === t.rid) === t && (page === 'cook' ? open !== t.rid : !V.folded);
     e.firstChild.textContent = done ? 'נגמר!' : C.fmtTime(Math.ceil(left));
     e.lastChild.textContent = done ? 'סגור' : 'בטל';
     if (done && left > -60 && !native && (!ringing.has(t.id) || Math.floor(-left) % 6 === 0)) { ringing.add(t.id); beep(); }
   });
+  for (const e of document.querySelectorAll('[data-left]')) e.textContent = leftOf(e.dataset.left);
+}
+
+/* ---------- כמה מנות במקביל: כל מנה שהתחילו נשמרת עם השלב והכמות שלה עד שעוצרים ---------- */
+const cooking = id => S.cooking.find(c => c.id === id);
+const active = () => S.cooking.filter(c => get(c.id));
+const stepsOf = r => { const v = variationOf(r); return C.steps(v?.instructions || r.instructions); };
+const cookHref = id => '#/cook/' + encodeURIComponent(id);
+// מה שמוצג על מנה: זמן שנשאר בטיימר הקרוב שלה, ואם אין טיימר, השלב
+function leftOf(id) {
+  const t = S.timers.find(t => t.rid === id), c = cooking(id), r = get(id);
+  if (t) { const left = (t.end - Date.now()) / 1000; return left > 0 ? C.fmtTime(Math.ceil(left)) : 'נגמר!'; }
+  return c && r ? `${c.step + 1}/${stepsOf(r).length}` : '';
+}
+// הכמות והגרסה נשמרות עם המנה, כדי שגם אחרי סגירת האפליקציה הכמויות בהוראות יישארו נכונות
+function keepCooking(id) { const c = cooking(id), r = get(id); if (c && r) { c.variation = variationOf(r)?.id || ''; c.factor = factorOf(r); c.ing = V.done[id] ??= {}; save(); } }
+function loadCooking() { for (const c of S.cooking) { V.variation[c.id] = c.variation; V.factor[c.id + c.variation] = c.factor; V.done[c.id] = c.ing; } }
+function drawDock() {
+  const l = active(), box = $('#dock'); box.hidden = !l.length || route()[0] === 'cook';
+  if (box.hidden) return box.replaceChildren();
+  box.innerHTML = `${V.folded ? '' : `<ul>${l.map(c => { const r = get(c.id), n = stepsOf(r).length; return `<li><a class="dish" href="${cookHref(c.id)}" title="${name(r)}" aria-label="${name(r)}, שלב ${c.step + 1} מתוך ${n}, חזרה לבישול"><span class="face"><span class="mini">${pic(r)}</span><svg class="ring" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="28"/><circle class="p" cx="30" cy="30" r="28" pathLength="100" stroke-dasharray="${Math.round((c.step + 1) / (n || 1) * 100)} 100" transform="rotate(-90 30 30)"/></svg></span><span class="nm">${name(r)}</span><b data-left="${esc(c.id)}">${leftOf(c.id)}</b></a></li>`; }).join('')}</ul>`}
+  <button class="fold" data-a="fold" aria-expanded="${!V.folded}" aria-label="${V.folded ? `הצגת ${l.length} מנות בבישול` : 'הסתרת המנות שבבישול'}">${V.folded ? `${ico('play')}<b>${l.length}</b>` : ico('min')}</button>`;
 }
 
 /* ---------- מצב תצוגה ---------- */
-const V = { q: '', cat: 'הכל', factor: {}, variation: {}, done: {}, step: {}, draft: null };
+const V = { q: '', cat: 'הכל', factor: {}, variation: {}, done: {}, draft: null, folded: false };
 const variationOf = r => r.variations?.find(v => v.id === V.variation[r.id]) || null;
 const baseOf = (r, v) => C.baseServings(v?.servings || (v ? '' : r.servings));
 function factorOf(r, v = variationOf(r)) {
@@ -96,8 +120,8 @@ function factorOf(r, v = variationOf(r)) {
 }
 const inCart = id => S.cart.some(c => c.id === id);
 
-function timed(text, label) {
-  return C.timeParts(text).map(p => p.sec ? `<button class="t" data-a="timer" data-sec="${p.sec}" data-label="${esc(label)}" aria-label="הפעל טיימר ${esc(p.t.trim())}">${esc(p.t)}</button>` : esc(p.t)).join('');
+function timed(text, label, id) {
+  return C.timeParts(text).map(p => p.sec ? `<button class="t" data-a="timer" data-sec="${p.sec}" data-label="${esc(label)}" data-id="${esc(id)}" aria-label="הפעל טיימר ${esc(p.t.trim())}">${esc(p.t)}</button>` : esc(p.t)).join('');
 }
 const name = r => esc(C.plainTitle(r.title));
 const pic = r => r.image ? `<img class="pic" src="${esc(r.image)}" alt="" loading="lazy">` : art(r);
@@ -135,13 +159,19 @@ function scaler(r, v) {
 function setScale(r, val) {
   const v = variationOf(r), b = baseOf(r, v);
   if (!(val > 0) || val > 5000) return;
-  V.factor[r.id + (v?.id || '')] = b ? val / b : val;
+  V.factor[r.id + (v?.id || '')] = b ? val / b : val; keepCooking(r.id);
   const c = S.cart.find(c => c.id === r.id); if (c) { c.factor = factorOf(r, v); c.variation = v?.id || null; save(); }
 }
 
+const ingHTML = (r, v, f) => { const done = V.done[r.id] ??= {}; return `<ul class="panel">${C.lines(v?.ingredients || r.ingredients).map((l, i) => {
+  const t = C.scaleLine(l, f).replace(/\s\|\s/g, ' – ');
+  return /[:：]$/.test(l) || /^(\p{Extended_Pictographic}|מצרכים)/u.test(l) ? `<li class="sub">${esc(C.plainTitle(t.replace(/:$/, '')))}</li>` : `<li><label class="check"><input type="checkbox" data-a="ing" data-id="${esc(r.id)}" data-i="${i}" ${done[i] ? 'checked' : ''}><span>${qty(t)}</span></label></li>`;
+}).join('')}</ul>`; };
+const subHead = (x, prev) => x.head !== prev && x.head && !/^(אופן ההכנה|הכנה)$/.test(x.head) ? `<li class="sub">${esc(C.plainTitle(x.head))}</li>` : '';
+
 function recipe(id) {
   const r = get(id); if (!r) return notFound();
-  const v = variationOf(r), f = factorOf(r, v), ing = C.lines(v?.ingredients || r.ingredients), st = C.steps(v?.instructions || r.instructions), done = V.done[id] ??= {}, miss = C.missingParts(r), fav = S.fav.includes(id), link = encodeURIComponent(id);
+  const v = variationOf(r), f = factorOf(r, v), ing = C.lines(v?.ingredients || r.ingredients), st = C.steps(v?.instructions || r.instructions), c = cooking(id), miss = C.missingParts(r), fav = S.fav.includes(id), link = encodeURIComponent(id);
   // כשנבחרה גרסה בלי הוראות משלה, ההוראות שייכות לכמות של המתכון הראשי ולא מוכפלות
   const insF = v && !v.instructions ? 1 : f;
   let n = 0, head = '';
@@ -149,30 +179,41 @@ function recipe(id) {
   <div class="sheet"><h1>${name(r)}</h1><div class="pills">${[r.category, v?.servings || r.servings, st.length ? `${st.length} שלבים` : ''].filter(Boolean).map(x => `<span class="pill">${esc(x)}</span>`).join('')}</div>
   ${r.variations?.length ? `<br><div class="chips" role="group" aria-label="גרסאות">${[{ id: '', name: 'מתכון ראשי' }, ...r.variations].map(x => `<button class="chip" data-a="variation" data-id="${esc(id)}" data-v="${esc(x.id)}" aria-pressed="${(v?.id || '') === x.id}">${esc(x.name || 'גרסה')}</button>`).join('')}</div>` : ''}
   ${ing.length ? scaler(r, v) : ''}
-  <div class="row actions">${st.length ? `<a class="btn main" href="#/cook/${link}">${ico('play')}מתחילים לבשל</a>` : ''}${ing.length ? `<button class="btn" data-a="cart" data-id="${esc(id)}">${ico(inCart(id) ? 'check' : 'basket')}${inCart(id) ? 'ברשימת הקניות' : 'הוסף לקניות'}</button>` : ''}</div>
+  <div class="row actions">${st.length ? `<button class="btn main" data-a="startcook" data-id="${esc(id)}">${ico('play')}${c ? `ממשיכים משלב ${Math.min(c.step + 1, st.length)}` : 'מתחילים לבשל'}</button>` : ''}${ing.length ? `<button class="btn" data-a="cart" data-id="${esc(id)}">${ico(inCart(id) ? 'check' : 'basket')}${inCart(id) ? 'ברשימת הקניות' : 'הוסף לקניות'}</button>` : ''}</div>
   ${miss.length === 2 ? `<br><a class="btn wide" href="#/edit/${link}">${ico('edit')}הוספת מרכיבים והוראות</a>` : ''}
-  ${ing.length ? `<h2>מה צריך</h2><ul class="panel">${ing.map((l, i) => {
-    const t = C.scaleLine(l, f).replace(/\s\|\s/g, ' – ');
-    return /[:：]$/.test(l) || /^(\p{Extended_Pictographic}|מצרכים)/u.test(l) ? `<li class="sub">${esc(C.plainTitle(t.replace(/:$/, '')))}</li>` : `<li><label class="check"><input type="checkbox" data-a="ing" data-id="${esc(id)}" data-i="${i}" ${done[i] ? 'checked' : ''}><span>${qty(t)}</span></label></li>`;
-  }).join('')}</ul>` : ''}
+  ${ing.length ? `<h2>מה צריך</h2>${ingHTML(r, v, f)}` : ''}
   ${st.length ? `<h2>איך מכינים</h2>${insF !== 1 ? '<p class="note small">הכמויות בהוראות הותאמו. זמני הבישול וגודל הסירים לא השתנו, ובכמות אחרת כדאי לבדוק אותם.</p>' : v && !v.instructions ? '<p class="note small">ההוראות נכתבו למתכון הראשי. את הכמויות לוקחים מרשימת המרכיבים של הגרסה.</p>' : ''}<ol class="steps">${st.map(x => {
-    const tip = /חשובים|דגשים|סיום|נקודת/.test(x.head) || /^(חשוב|הערה|דגשים|⚠)/.test(x.text), h = x.head !== head && x.head && !/^(אופן ההכנה|הכנה)$/.test(x.head) ? `<li class="sub">${esc(C.plainTitle(x.head))}</li>` : '';
+    const tip = /חשובים|דגשים|סיום|נקודת/.test(x.head) || /^(חשוב|הערה|דגשים|⚠)/.test(x.text), h = subHead(x, head);
     head = x.head;
-    return `${h}<li><div class="n ${tip ? 'tip' : ''}">${tip ? '!' : ++n}</div><div>${timed(C.scaleStep(x.text, insF), C.plainTitle(r.title))}</div></li>`;
+    return `${h}<li><div class="n ${tip ? 'tip' : ''}">${tip ? '!' : ++n}</div><div>${timed(C.scaleStep(x.text, insF), C.plainTitle(r.title), id)}</div></li>`;
   }).join('')}</ol>` : ''}
   ${r.notes || v?.notes ? `<h2>טיפ מהמטבח</h2><p class="note">${esc(v?.notes || r.notes)}</p>` : ''}</div></div>`;
 }
 
 function cook(id) {
   const r = get(id); if (!r) return notFound();
-  const v = variationOf(r), f = factorOf(r, v), st = C.steps(v?.instructions || r.instructions);
-  if (!st.length) return go('/r/' + id);
+  const c = cooking(id), v = variationOf(r), f = factorOf(r, v), st = stepsOf(r), n = st.length;
+  // מנה שנעצרה לא מתחילה מחדש רק כי חזרו אחורה בדפדפן
+  if (!c || !n) return location.replace('#/r/' + encodeURIComponent(id));
   document.body.classList.add('cook'); awake(true);
-  const i = V.step[id] = Math.min(V.step[id] || 0, st.length - 1), s = st[i], insF = v && !v.instructions ? 1 : f;
-  app.innerHTML = `${top(`<span class="mute">שלב ${i + 1} מתוך ${st.length}</span>`, '#/r/' + encodeURIComponent(id))}
-  <progress max="${st.length}" value="${i + 1}" aria-label="התקדמות"></progress><div class="cookcard"><div class="who"><div class="mini">${pic(r)}</div>${name(r)}</div>${s.head ? `<div class="cookhead">${esc(C.plainTitle(s.head))}</div>` : ''}<div class="big">${timed(C.scaleStep(s.text, insF), `${C.plainTitle(r.title)}, שלב ${i + 1}`)}</div></div>
-  <details><summary>מרכיבים</summary><ul>${C.lines(v?.ingredients || r.ingredients).map(l => `<li>${esc(C.scaleLine(l, f).replace(/\s\|\s/g, ' – '))}</li>`).join('')}</ul></details>
-  <div class="foot"><button class="btn" data-a="step" data-id="${esc(id)}" data-d="-1" ${i ? '' : 'disabled'}>הקודם</button>${i < st.length - 1 ? `<button class="btn main" data-a="step" data-id="${esc(id)}" data-d="1">הבא</button>` : `<button class="btn main" data-a="finish" data-id="${esc(id)}">סיימנו</button>`}</div>`;
+  const i = c.step = Math.min(c.step, n - 1), s = st[i], insF = v && !v.instructions ? 1 : f, title = C.plainTitle(r.title), b = baseOf(r, v), ready = st.filter((_, k) => c.done[k]).length;
+  const text = (x, k) => timed(C.scaleStep(x.text, insF), `${title}, שלב ${k + 1}`, id);
+  app.innerHTML = `<div class="top"><a class="btn" href="#/">${ico('min')}הקטנה</a><button class="btn" data-a="stopcook" data-id="${esc(id)}">${ico('stop')}עצירה</button></div>
+  <nav class="tabs" aria-label="מנות בבישול">${active().map(x => `<button class="tab" data-a="opencook" data-id="${esc(x.id)}" ${x.id === id ? 'aria-current="true"' : ''}><span class="mini">${pic(get(x.id))}</span><span><span class="nm">${name(get(x.id))}</span><b data-left="${esc(x.id)}">${leftOf(x.id)}</b></span></button>`).join('')}<a class="tab add" href="#/">${ico('plus')}עוד מנה</a></nav>
+  <div class="who"><div class="mini">${pic(r)}</div><div><h1>${name(r)}</h1><div class="mute small">${c.all ? `${ready} מתוך ${n} שלבים בוצעו` : `שלב ${i + 1} מתוך ${n}`}${b ? ` · ${Math.round(b * f)} סועדים` : ''}</div></div></div>
+  <progress max="${n}" value="${c.all ? ready : i + 1}" aria-label="התקדמות"></progress>
+  <div class="seg" role="group" aria-label="תצוגה"><button data-a="cookview" data-id="${esc(id)}" data-v="" aria-pressed="${!c.all}">שלב אחרי שלב</button><button data-a="cookview" data-id="${esc(id)}" data-v="1" aria-pressed="${!!c.all}">כל השלבים</button></div>
+  ${c.all ? `<ol class="steps">${st.map((x, k) => `${subHead(x, st[k - 1]?.head || '')}<li class="${c.done[k] ? 'ok' : ''}"><button class="n" data-a="tick" data-id="${esc(id)}" data-i="${k}" aria-pressed="${!!c.done[k]}" aria-label="שלב ${k + 1} בוצע">${c.done[k] ? ico('check') : k + 1}</button><div>${text(x, k)}</div></li>`).join('')}</ol>`
+    : `<div class="cookcard">${s.head ? `<div class="cookhead">${esc(C.plainTitle(s.head))}</div>` : ''}<div class="big">${text(s, i)}</div></div>`}
+  ${C.lines(v?.ingredients || r.ingredients).length ? `<details ${V.ingOpen ? 'open' : ''}><summary>מרכיבים</summary>${ingHTML(r, v, f)}</details>` : ''}
+  <div class="foot">${c.all ? '' : `<button class="btn" data-a="step" data-id="${esc(id)}" data-d="-1" ${i ? '' : 'disabled'}>הקודם</button>`}${!c.all && i < n - 1 ? `<button class="btn main" data-a="step" data-id="${esc(id)}" data-d="1">הבא</button>` : `<button class="btn main" data-a="finish" data-id="${esc(id)}">סיימנו</button>`}</div>`;
+  $('.tab[aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+}
+function endCook(id, msg) {
+  const old = S.cooking; S.cooking = old.filter(c => c.id !== id); save();
+  // אם יש עוד מנה פעילה עוברים אליה, אחרת חוזרים למתכון
+  const next = active()[0]; location.replace(next ? cookHref(next.id) : '#/r/' + encodeURIComponent(id));
+  toast(msg, 'בטל', () => { const c = old.find(c => c.id === id); if (!cooking(id)) S.cooking.push(c); loadCooking(); save(); route()[0] === 'cook' ? act.opencook({ id }) : go(cookHref(id)); });
 }
 
 const cartEntries = () => S.cart.map(c => { const r = get(c.id); return r && { c, r, v: r.variations?.find(x => x.id === c.variation) }; }).filter(Boolean);
@@ -278,14 +319,21 @@ const act = {
     save(); render(true);
   },
   fav: e => { S.fav = S.fav.includes(e.id) ? S.fav.filter(x => x !== e.id) : [...S.fav, e.id]; save(); render(true); },
-  timer: e => startTimer(+e.sec, e.label), stoptimer: e => stopTimer(+e.id),
+  timer: e => startTimer(+e.sec, e.label, e.id), stoptimer: e => stopTimer(+e.id),
   scale: e => {
     const r = get(route()[1]), b = baseOf(r, variationOf(r)), cur = +$('#scale').value, st = b ? (cur + (+e.d) >= 20 ? 5 : 1) : .5;
     setScale(r, Math.max(b ? 1 : .5, b && st === 5 ? (Math.round(cur / 5) + +e.d) * 5 : cur + st * e.d)); render(true);
   },
-  variation: e => { V.variation[e.id] = e.v; V.done[e.id] = {}; const r = get(e.id), c = S.cart.find(c => c.id === e.id); if (c) { c.variation = e.v || null; c.factor = factorOf(r); save(); } render(true); },
-  ing: (e, t) => { V.done[e.id][e.i] = t.checked; },
-  step: e => { V.step[e.id] += +e.d; render(); }, finish: e => { V.step[e.id] = 0; go('/r/' + encodeURIComponent(e.id)); toast('בתיאבון!'); },
+  variation: e => { V.variation[e.id] = e.v; V.done[e.id] = {}; const k = cooking(e.id); if (k) { k.step = 0; k.done = {}; } keepCooking(e.id); const r = get(e.id), c = S.cart.find(c => c.id === e.id); if (c) { c.variation = e.v || null; c.factor = factorOf(r); save(); } render(true); },
+  ing: (e, t) => { V.done[e.id][e.i] = t.checked; if (cooking(e.id)) save(); },
+  startcook: e => { if (!cooking(e.id)) { S.cooking.push({ id: e.id, step: 0, done: {} }); keepCooking(e.id); } go(cookHref(e.id)); },
+  // מעבר בין מנות לא נערם בהיסטוריה, כדי ש"חזרה" תצא מהבישול ולא תעבור על כל המנות
+  opencook: e => { const h = cooking(e.id) ? cookHref(e.id) : '#/r/' + encodeURIComponent(e.id); route()[0] === 'cook' ? location.replace(h) : go(h); },
+  step: e => { const c = cooking(e.id); if (+e.d > 0) c.done[c.step] = 1; else delete c.done[c.step - 1]; c.step += +e.d; save(); render(); },
+  tick: e => { const c = cooking(e.id), n = stepsOf(get(e.id)).length; if (c.done[e.i]) delete c.done[e.i]; else c.done[e.i] = 1; c.step = 0; while (c.step < n - 1 && c.done[c.step]) c.step++; save(); render(true); },
+  cookview: e => { cooking(e.id).all = !!e.v; save(); render(); },
+  stopcook: e => endCook(e.id, 'הבישול נעצר'), finish: e => endCook(e.id, 'בתיאבון!'),
+  fold: () => { V.folded = !V.folded; drawDock(); drawTimers(); },
   bought: (e, t) => { if (t.checked) S.checked[e.n] = 1; else delete S.checked[e.n]; save(); render(true); },
   extra: (e, t) => { S.extra[e.i].done = t.checked; save(); render(true); },
   clearcart: () => { const old = [S.cart, S.extra, S.checked]; S.cart = []; S.extra = []; S.checked = {}; S.menu = null; save(); render(); toast('הרשימה רוקנה', 'בטל', () => { [S.cart, S.extra, S.checked] = old; save(); render(); }); },
@@ -302,7 +350,7 @@ const act = {
   undelete: () => { S.deleted = []; rebuild(); save(); render(); toast('המתכונים הוחזרו'); },
   offline: (e, t) => { S.settings.autoSync = !t.checked; save(); if (S.settings.autoSync) { sync(); if (native) checkUpdate(true); } }, update: () => checkUpdate(), sync: () => { toast('מושך מתכונים…'); sync(); },
   backup: () => {
-    const text = JSON.stringify({ app: 'recipe-vault', v: 1, state: { ...S, timers: [] }, recipes }), name = `recipe-vault-${new Date().toISOString().slice(0, 10)}.json`;
+    const text = JSON.stringify({ app: 'recipe-vault', v: 1, state: { ...S, timers: [], cooking: [] }, recipes }), name = `recipe-vault-${new Date().toISOString().slice(0, 10)}.json`;
     if (native) return native.saveFile(name, text);
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   },
@@ -314,8 +362,8 @@ document.addEventListener('change', async e => {
   const t = e.target;
   if (t.type === 'checkbox' && t.dataset.a) return act[t.dataset.a](t.dataset, t);
   if (t.id === 'scale') { setScale(get(route()[1]), +t.value); render(true); }
-  if (t.id === 'diners') { S.settings.diners = +t.value > 0 ? Math.min(5000, Math.round(+t.value)) : null; V.factor = {}; save(); toast('נשמר'); }
-  if (t.id === 'all' && +t.value > 0) { const n = Math.min(5000, Math.round(+t.value)); for (const { c, r, v } of cartEntries()) { const b = baseOf(r, v); if (b) { c.factor = n / b; V.factor[r.id + (v?.id || '')] = c.factor; } } S.menu = n; save(); render(true); }
+  if (t.id === 'diners') { S.settings.diners = +t.value > 0 ? Math.min(5000, Math.round(+t.value)) : null; V.factor = {}; loadCooking(); save(); toast('נשמר'); }
+  if (t.id === 'all' && +t.value > 0) { const n = Math.min(5000, Math.round(+t.value)); for (const { c, r, v } of cartEntries()) { const b = baseOf(r, v); if (b) { c.factor = n / b; V.factor[r.id + (v?.id || '')] = c.factor; keepCooking(r.id); } } S.menu = n; save(); render(true); }
   if (t.id === 'photo' && t.files[0]) { try { const p = await shrink(t.files[0]); grabDraft(); V.draft.image = p; render(true); } catch { toast('לא הצלחתי לקרוא את התמונה'); } }
   if (t.id === 'restorefile' && t.files[0]) {
     try {
@@ -345,9 +393,10 @@ function render(keep) {
   if (document.body.classList.contains('cook') && p !== 'cook') { document.body.classList.remove('cook'); awake(false); }
   if (p !== 'edit') V.draft = null;
   ({ r: recipe, cook, cart, pantry, edit, more })[p]?.(id) ?? (['r', 'cook', 'cart', 'pantry', 'edit', 'more'].includes(p) || home());
-  $('#nav').innerHTML = [['', 'book', 'מתכונים'], ['pantry', 'fridge', 'מה יש לי'], ['cart', 'basket', 'קניות'], ['more', 'more', 'עוד']].map(([h, i, t]) => `<a href="#/${h}" ${(p === h || (h === '' && ['r', 'edit'].includes(p))) ? 'aria-current="page"' : ''}><span>${ico(i)}${h === 'cart' && S.cart.length ? `<b>${S.cart.length}</b>` : ''}</span>${t}</a>`).join('');
+  drawDock(); drawTimers(); $('#nav').innerHTML = [['', 'book', 'מתכונים'], ['pantry', 'fridge', 'מה יש לי'], ['cart', 'basket', 'קניות'], ['more', 'more', 'עוד']].map(([h, i, t]) => `<a href="#/${h}" ${(p === h || (h === '' && ['r', 'edit'].includes(p))) ? 'aria-current="page"' : ''}><span>${ico(i)}${h === 'cart' && S.cart.length ? `<b>${S.cart.length}</b>` : ''}</span>${t}</a>`).join('');
   if (keep) { scrollTo(0, y); if (cx && $('.cats')) $('.cats').scrollLeft = cx; } else scrollTo(0, 0);
 }
+document.addEventListener('toggle', e => { if (e.target.matches('.cook details')) V.ingOpen = e.target.open; }, true);
 window.addEventListener('hashchange', () => render());
 window.vaultBack = () => { const [p] = route(); if (p === '') return false; history.length > 1 ? history.back() : go('/'); return true; };
 window.vaultToast = m => toast(m);
@@ -355,7 +404,7 @@ window.vaultToast = m => toast(m);
 (async () => {
   try { S = asState(await kv('readonly', s => s.get('state'))); } catch { toast('לא ניתן לשמור שינויים במכשיר הזה'); }
   seed = (await (await fetch('data/recipes.json')).json()).recipes;
-  rebuild(); render(); drawTimers(); setInterval(drawTimers, 1000);
+  rebuild(); loadCooking(); render(); drawTimers(); setInterval(drawTimers, 1000);
   navigator.storage?.persist?.();
   if (!native && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   if (S.settings.autoSync) { sync(true); if (native) checkUpdate(true); }

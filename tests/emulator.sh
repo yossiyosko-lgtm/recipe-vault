@@ -43,6 +43,10 @@ tap 'text="מרק גריסים'
 wait_for 'כמה סועדים'; wait_for 'ברשימת הקניות'; echo 'data survived the upgrade'; shot 2-recipe
 tap 'מתחילים לבשל'
 wait_for 'שלב 1 מתוך'; shot 3-cook
+tap 'הקטנה'
+wait_for 'מה מבשלים היום'; wait_for 'חזרה לבישול'; shot 5-parallel
+tap 'חזרה לבישול'
+wait_for 'כל השלבים'
 tap 'חצי שעה'; sleep 4; adb exec-out screencap -p > shots/4-timer.png
 adb shell dumpsys alarm | grep "$PKG" >/dev/null || fail 'timer alarm'
 echo 'alarm registered'
